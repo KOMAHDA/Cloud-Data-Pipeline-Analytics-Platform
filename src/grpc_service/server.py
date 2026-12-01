@@ -5,6 +5,7 @@ import grpc
 from src.config import GRPC_HOST, GRPC_PORT
 from src.grpc_generated import analytics_pb2_grpc
 from src.grpc_service.servicer import AnalyticsServicer
+from src.grpc_generated import analytics_pb2, analytics_pb2_grpc
 
 
 def serve() -> None:

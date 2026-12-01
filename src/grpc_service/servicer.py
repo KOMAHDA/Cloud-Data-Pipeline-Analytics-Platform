@@ -88,23 +88,33 @@ class AnalyticsServicer(analytics_pb2_grpc.AnalyticsServiceServicer):
             step_results=step_results,
         )
 
-    def ValidatePipeline(self, request, context):
-        logger.info("[gRPC] ValidatePipeline received: steps=%s", len(request.steps))
-        errors = []
-        if not request.steps:
-            errors.append("Pipeline has no steps")
+    def ValidatePipeline(self, request_iterator, context):
+        errors: list[str] = []
+        seen_orders: set[int] = set()
+        step_count = 0
 
-        seen_orders = set()
-        for step in request.steps:
+        for step in request_iterator:
+            logger.info(
+                "[gRPC <- stream] received step_order=%s (%s)",
+                step.step_order, step.grpc_handler,
+            )
+            step_count += 1
+
             if step.step_order in seen_orders:
                 errors.append(f"Duplicate step_order: {step.step_order}")
             seen_orders.add(step.step_order)
 
+            if not step.grpc_handler:
+                errors.append(f"Step {step.step_order} is missing grpc_handler.")
+
             if step.params_json:
                 try:
                     json.loads(step.params_json)
-                except json.JSONDecodeError:
-                    errors.append(f"Invalid params_json at step {step.step_order}")
+                except json.JSONDecodeError as exc:
+                    errors.append(f"Step {step.step_order} has invalid params_json: {exc}")
+
+        if step_count == 0:
+            errors.append("Pipeline must contain at least one step.")
 
         return analytics_pb2.ValidatePipelineResponse(
             is_valid=len(errors) == 0,

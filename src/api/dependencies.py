@@ -52,7 +52,6 @@ ClientUser = Annotated[User, Depends(require_roles(ROLE_CLIENT))]
 
 @lru_cache(maxsize=1)
 def get_grpc_client() -> AnalyticsGrpcClient:
-    """Один gRPC-клиент (канал) на процесс; внедряется через Depends."""
     return AnalyticsGrpcClient()
 
 
