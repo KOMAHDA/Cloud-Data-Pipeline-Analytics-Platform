@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Уведомления пайплайна</title>
+<style>
+  :root {
+    --bg: #f5f6f4; --surface: #ffffff; --ink: #1d2521; --muted: #66726b;
+    --line: #dde2de; --accent: #1f5f4a;
+    --ok: #2e8b57; --warn: #c98a1b; --bad: #b3372f;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151a17; --surface: #1d2420; --ink: #e8ede9; --muted: #92a098;
+      --line: #2d3731; --accent: #6fc9a5;
+      --ok: #5fc58a; --warn: #e0ad4a; --bad: #e0736b;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.4rem; margin: 0 0 16px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input { flex: 1 1 260px; min-width: 0; padding: 10px 12px; font: inherit;
+          color: var(--ink); background: var(--surface);
+          border: 1px solid var(--line); border-radius: 6px; }
+  button { padding: 10px 16px; font: inherit; cursor: pointer; border-radius: 6px;
+           border: 1px solid var(--accent); background: var(--accent); color: var(--surface); }
+  button.secondary { background: transparent; color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .status { display: flex; align-items: center; gap: 8px; margin: 14px 0; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); flex: none; }
+  .dot.connected { background: var(--ok); }
+  .dot.connecting { background: var(--warn); }
+  ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  li { display: grid; grid-template-columns: 5.5rem 1fr; gap: 4px 12px;
+       padding: 12px 0; border-bottom: 1px solid var(--line); }
+  li time { color: var(--muted); font-variant-numeric: tabular-nums; }
+  li .type { grid-column: 2; color: var(--accent); font-size: .85rem; }
+  li .text { grid-column: 2; }
+  .empty { color: var(--muted); padding: 20px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Уведомления пайплайна</h1>
+
+  <div class="bar">
+    <input id="token" type="password" placeholder="Вставьте JWT" aria-label="JWT" autocomplete="off">
+    <button id="connect">Подключиться</button>
+    <button id="disconnect" class="secondary" disabled>Отключиться</button>
+  </div>
+
+  <div class="status" role="status" aria-live="polite">
+    <span id="dot" class="dot"></span><span id="state">Не подключено</span>
+  </div>
+
+  <ul id="feed"></ul>
+  <p id="empty" class="empty">Уведомлений пока нет. Они появятся здесь, когда придёт событие.</p>
+</main>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const tokenEl = $("token"), feed = $("feed"), empty = $("empty");
+  const btnConnect = $("connect"), btnDisconnect = $("disconnect");
+
+  let ws = null, retryTimer = null, attempt = 0, wantConnection = false;
+
+  tokenEl.value = sessionStorage.getItem("jwt") || "";
+
+  function setState(kind, text) {
+    $("dot").className = "dot " + kind;
+    $("state").textContent = text;
+  }
+
+  function wsUrl(token) {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    return proto + "://" + location.host + "/ws?token=" + encodeURIComponent(token);
+  }
+
+  function addNotification(msg) {
+    empty.hidden = true;
+    const li = document.createElement("li");
+    const time = document.createElement("time");
+    const d = new Date(msg.time);
+    time.textContent = isNaN(d) ? new Date().toLocaleTimeString("ru-RU")
+                                : d.toLocaleTimeString("ru-RU");
+    const type = document.createElement("span");
+    type.className = "type";
+    type.textContent = msg.type;
+    const text = document.createElement("span");
+    text.className = "text";
+    text.textContent = msg.text;
+    li.append(time, type, text);   // textContent — без XSS
+    feed.prepend(li);
+  }
+
+  function open() {
+    const token = tokenEl.value.trim();
+    if (!token) { setState("", "Введите JWT"); return; }
+    sessionStorage.setItem("jwt", token);
+    wantConnection = true;
+    btnDisconnect.disabled = false;
+    setState("connecting", attempt ? "Переподключение…" : "Подключение…");
+
+    const sock = ws = new WebSocket(wsUrl(token));
+    sock.onopen = () => { attempt = 0; setState("connected", "Подключено"); };
+    sock.onmessage = (e) => {
+      try { addNotification(JSON.parse(e.data)); } catch (_) { /* игнорируем мусор */ }
+    };
+    sock.onclose = (e) => {
+      if (sock !== ws) return;          // закрылся устаревший сокет
+      ws = null;
+      if (e.code === 1008) {            // токен отклонён — повторы бессмысленны
+        wantConnection = false;
+        btnDisconnect.disabled = true;
+        setState("", "Токен отклонён (1008). Проверьте JWT");
+        return;
+      }
+      if (!wantConnection) { setState("", "Не подключено"); return; }
+      const delay = Math.min(1000 * 2 ** attempt++, 15000);
+      setState("connecting", "Нет связи. Повтор через " + Math.round(delay / 1000) + " с");
+      retryTimer = setTimeout(open, delay);
+    };
+  }
+
+  function close() {
+    wantConnection = false;
+    clearTimeout(retryTimer);
+    attempt = 0;
+    btnDisconnect.disabled = true;
+    if (ws) ws.close(); else setState("", "Не подключено");
+  }
+
+  btnConnect.onclick = () => { close(); open(); };
+  btnDisconnect.onclick = close;
+})();
+</script>
+</body>
+</html>
