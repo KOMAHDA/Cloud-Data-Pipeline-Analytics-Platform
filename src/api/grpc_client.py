@@ -1,4 +1,3 @@
-"""gRPC-клиент для AnalyticsService (FastAPI -> gRPC-сервис)."""
 import json
 import logging
 import time
@@ -14,12 +13,7 @@ logger = logging.getLogger("api.grpc_client")
 
 DEFAULT_TIMEOUT = 10.0
 
-
-# === Вспомогательные функции для работы с grpc.RpcError ===
-
-
 def rpc_code(exc: grpc.RpcError) -> grpc.StatusCode | None:
-    """Код ошибки gRPC (у базового RpcError метода code() может не быть)."""
     code = getattr(exc, "code", None)
     return code() if callable(code) else None
 
@@ -30,7 +24,6 @@ def rpc_details(exc: grpc.RpcError) -> str:
 
 
 def grpc_error_to_http(exc: grpc.RpcError) -> tuple[int, str]:
-    """Маппинг gRPC-ошибки в (HTTP-статус, текст detail)."""
     code = rpc_code(exc)
     if code == grpc.StatusCode.INVALID_ARGUMENT:
         return status.HTTP_400_BAD_REQUEST, rpc_details(exc) or "Invalid argument"
@@ -52,17 +45,7 @@ def _parse_json(raw: str) -> Any:
         return None
 
 
-# === Клиент ===
-
-
 class AnalyticsGrpcClient:
-    """Обёртка над AnalyticsServiceStub.
-
-    Канал в gRPC создаётся лениво, поэтому клиент можно создавать,
-    даже если gRPC-сервер ещё не запущен: ошибка (UNAVAILABLE) появится
-    только при вызове метода.
-    """
-
     def __init__(self, host: str = GRPC_HOST, port: int = GRPC_PORT, timeout: float = DEFAULT_TIMEOUT):
         self.target = f"{host}:{port}"
         self.timeout = timeout
@@ -85,7 +68,6 @@ class AnalyticsGrpcClient:
         ]
 
     def execute_pipeline(self, job, dataset, pipeline) -> dict[str, Any]:
-        """Запускает конвейер на gRPC-сервисе и возвращает разобранный ответ."""
         request = analytics_pb2.ExecutePipelineRequest(
             job_id=job.id,
             dataset_id=dataset.id,
@@ -129,25 +111,35 @@ class AnalyticsGrpcClient:
             ],
         }
 
+    def _iter_steps(self, steps):
+        for step_msg in self._build_steps(steps):
+            logger.info(
+                "[FastAPI -> gRPC stream] sending step_order=%s (%s)",
+                step_msg.step_order, step_msg.grpc_handler,
+            )
+            yield step_msg
+
     def validate_pipeline(self, pipeline) -> dict[str, Any]:
-        """Проверяет конвейер на gRPC-сервисе."""
-        request = analytics_pb2.ValidatePipelineRequest(steps=self._build_steps(pipeline.steps))
-        logger.info(
-            "[FastAPI -> gRPC] ValidatePipeline -> %s: pipeline_id=%s, steps=%s, timeout=%ss",
-            self.target, pipeline.id, len(request.steps), self.timeout,
-        )
         started = time.perf_counter()
+        logger.info(
+            "[FastAPI -> gRPC] ValidatePipeline (stream) -> %s: pipeline_id=%s, steps=%s, timeout=%ss",
+            self.target, pipeline.id, len(pipeline.steps), self.timeout,
+        )
         try:
-            response = self._stub.ValidatePipeline(request, timeout=self.timeout)
+            response = self._stub.ValidatePipeline(
+                self._iter_steps(pipeline.steps),
+                timeout=self.timeout,
+            )
         except grpc.RpcError as exc:
             logger.error(
                 "[FastAPI <- gRPC] ValidatePipeline FAILED: pipeline_id=%s, code=%s, details=%s (%.0f ms)",
                 pipeline.id, rpc_code(exc), rpc_details(exc), (time.perf_counter() - started) * 1000,
             )
             raise
+
         logger.info(
-            "[FastAPI <- gRPC] ValidatePipeline OK: pipeline_id=%s, is_valid=%s, errors=%s (%.0f ms)",
-            pipeline.id, response.is_valid, len(response.errors), (time.perf_counter() - started) * 1000,
+            "[FastAPI <- gRPC] ValidatePipeline OK: pipeline_id=%s, is_valid=%s (%.0f ms)",
+            pipeline.id, response.is_valid, (time.perf_counter() - started) * 1000,
         )
         return {
             "is_valid": response.is_valid,

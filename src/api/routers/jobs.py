@@ -58,7 +58,6 @@ def get_job(job_id: int, user: CurrentUser, db: DbSession):
 
 @router.post("/{job_id}/run", response_model=JobOut)
 def run_job(job_id: int, user: CurrentUser, db: DbSession, grpc_client: GrpcClient):
-    """Запустить задачу (PENDING -> RUNNING -> COMPLETED/FAILED) через gRPC-сервис."""
     job = _get_job_or_404(db, job_id, user, owner_only=True)
     if job.status != "PENDING":
         raise HTTPException(status.HTTP_409_CONFLICT, f"Job is not PENDING (status: {job.status})")
@@ -77,7 +76,6 @@ def run_job(job_id: int, user: CurrentUser, db: DbSession, grpc_client: GrpcClie
         response = grpc_client.execute_pipeline(job, dataset, pipeline)
     except grpc.RpcError as exc:
         if rpc_code(exc) == grpc.StatusCode.UNAVAILABLE:
-            # Сервис недоступен, вычисления не начинались: задачу можно перезапустить.
             job_crud.update_job_status(db, job.id, "PENDING")
             logger.warning("Job #%s: gRPC unavailable, back to PENDING", job.id)
         else:
@@ -85,7 +83,7 @@ def run_job(job_id: int, user: CurrentUser, db: DbSession, grpc_client: GrpcClie
                 db, job.id, "FAILED", result_data={"error_message": rpc_details(exc) or str(rpc_code(exc))}
             )
             logger.error("Job #%s: gRPC error %s, marked FAILED", job.id, rpc_code(exc))
-        raise  # HTTP-статус выставит обработчик в main.py
+        raise
     except Exception as exc:
         job_crud.update_job_status(db, job.id, "FAILED", result_data={"error_message": str(exc)})
         logger.exception("Job #%s: unexpected error, marked FAILED", job.id)

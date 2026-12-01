@@ -39,9 +39,9 @@ class AnalyticsServiceStub:
                 request_serializer=analytics__pb2.ExecutePipelineRequest.SerializeToString,
                 response_deserializer=analytics__pb2.ExecutePipelineResponse.FromString,
                 _registered_method=True)
-        self.ValidatePipeline = channel.unary_unary(
+        self.ValidatePipeline = channel.stream_unary(
                 '/analytics.AnalyticsService/ValidatePipeline',
-                request_serializer=analytics__pb2.ValidatePipelineRequest.SerializeToString,
+                request_serializer=analytics__pb2.PipelineStepInput.SerializeToString,
                 response_deserializer=analytics__pb2.ValidatePipelineResponse.FromString,
                 _registered_method=True)
 
@@ -55,7 +55,7 @@ class AnalyticsServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def ValidatePipeline(self, request, context):
+    def ValidatePipeline(self, request_iterator, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -69,9 +69,9 @@ def add_AnalyticsServiceServicer_to_server(servicer, server):
                     request_deserializer=analytics__pb2.ExecutePipelineRequest.FromString,
                     response_serializer=analytics__pb2.ExecutePipelineResponse.SerializeToString,
             ),
-            'ValidatePipeline': grpc.unary_unary_rpc_method_handler(
+            'ValidatePipeline': grpc.stream_unary_rpc_method_handler(
                     servicer.ValidatePipeline,
-                    request_deserializer=analytics__pb2.ValidatePipelineRequest.FromString,
+                    request_deserializer=analytics__pb2.PipelineStepInput.FromString,
                     response_serializer=analytics__pb2.ValidatePipelineResponse.SerializeToString,
             ),
     }
@@ -113,7 +113,7 @@ class AnalyticsService:
             _registered_method=True)
 
     @staticmethod
-    def ValidatePipeline(request,
+    def ValidatePipeline(request_iterator,
             target,
             options=(),
             channel_credentials=None,
@@ -123,11 +123,11 @@ class AnalyticsService:
             wait_for_ready=None,
             timeout=None,
             metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
+        return grpc.experimental.stream_unary(
+            request_iterator,
             target,
             '/analytics.AnalyticsService/ValidatePipeline',
-            analytics__pb2.ValidatePipelineRequest.SerializeToString,
+            analytics__pb2.PipelineStepInput.SerializeToString,
             analytics__pb2.ValidatePipelineResponse.FromString,
             options,
             channel_credentials,

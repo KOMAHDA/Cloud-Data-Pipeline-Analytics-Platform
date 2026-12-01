@@ -4,7 +4,7 @@ package analytics;
 
 service AnalyticsService {
   rpc ExecutePipeline (ExecutePipelineRequest) returns (ExecutePipelineResponse);
-  rpc ValidatePipeline (ValidatePipelineRequest) returns (ValidatePipelineResponse);
+  rpc ValidatePipeline (stream PipelineStepInput) returns (ValidatePipelineResponse);
 }
 
 message PipelineStepInput {
@@ -40,9 +40,6 @@ message ExecutePipelineResponse {
   repeated StepExecutionResult step_results = 6;
 }
 
-message ValidatePipelineRequest {
-  repeated PipelineStepInput steps = 1;
-}
 
 message ValidatePipelineResponse {
   bool is_valid = 1;

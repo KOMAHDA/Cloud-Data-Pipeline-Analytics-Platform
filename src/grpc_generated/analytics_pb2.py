@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0f\x61nalytics.proto\x12\tanalytics\"j\n\x11PipelineStepInput\x12\x12\n\nstep_order\x18\x01 \x01(\x05\x12\x16\n\x0e\x61lgorithm_code\x18\x02 \x01(\t\x12\x14\n\x0cgrpc_handler\x18\x03 \x01(\t\x12\x13\n\x0bparams_json\x18\x04 \x01(\t\"\xa5\x01\n\x16\x45xecutePipelineRequest\x12\x0e\n\x06job_id\x18\x01 \x01(\x05\x12\x12\n\ndataset_id\x18\x02 \x01(\x05\x12\x14\n\x0c\x64\x61taset_name\x18\x03 \x01(\t\x12\x11\n\tfile_path\x18\x04 \x01(\t\x12\x11\n\trow_count\x18\x05 \x01(\x05\x12+\n\x05steps\x18\x06 \x03(\x0b\x32\x1c.analytics.PipelineStepInput\"|\n\x13StepExecutionResult\x12\x12\n\nstep_order\x18\x01 \x01(\x05\x12\x16\n\x0e\x61lgorithm_code\x18\x02 \x01(\t\x12\x0e\n\x06status\x18\x03 \x01(\t\x12\x13\n\x0b\x64uration_ms\x18\x04 \x01(\x01\x12\x14\n\x0cmetrics_json\x18\x05 \x01(\t\"\xb4\x01\n\x17\x45xecutePipelineResponse\x12\x0e\n\x06job_id\x18\x01 \x01(\x05\x12\x0e\n\x06status\x18\x02 \x01(\t\x12\x17\n\x0f\x63ompleted_steps\x18\x03 \x01(\x05\x12\x13\n\x0bresult_json\x18\x04 \x01(\t\x12\x15\n\rerror_message\x18\x05 \x01(\t\x12\x34\n\x0cstep_results\x18\x06 \x03(\x0b\x32\x1e.analytics.StepExecutionResult\"F\n\x17ValidatePipelineRequest\x12+\n\x05steps\x18\x01 \x03(\x0b\x32\x1c.analytics.PipelineStepInput\"X\n\x18ValidatePipelineResponse\x12\x10\n\x08is_valid\x18\x01 \x01(\x08\x12\x0e\n\x06\x65rrors\x18\x02 \x03(\t\x12\x1a\n\x12supported_handlers\x18\x03 \x03(\t2\xc9\x01\n\x10\x41nalyticsService\x12X\n\x0f\x45xecutePipeline\x12!.analytics.ExecutePipelineRequest\x1a\".analytics.ExecutePipelineResponse\x12[\n\x10ValidatePipeline\x12\".analytics.ValidatePipelineRequest\x1a#.analytics.ValidatePipelineResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0f\x61nalytics.proto\x12\tanalytics\"j\n\x11PipelineStepInput\x12\x12\n\nstep_order\x18\x01 \x01(\x05\x12\x16\n\x0e\x61lgorithm_code\x18\x02 \x01(\t\x12\x14\n\x0cgrpc_handler\x18\x03 \x01(\t\x12\x13\n\x0bparams_json\x18\x04 \x01(\t\"\xa5\x01\n\x16\x45xecutePipelineRequest\x12\x0e\n\x06job_id\x18\x01 \x01(\x05\x12\x12\n\ndataset_id\x18\x02 \x01(\x05\x12\x14\n\x0c\x64\x61taset_name\x18\x03 \x01(\t\x12\x11\n\tfile_path\x18\x04 \x01(\t\x12\x11\n\trow_count\x18\x05 \x01(\x05\x12+\n\x05steps\x18\x06 \x03(\x0b\x32\x1c.analytics.PipelineStepInput\"|\n\x13StepExecutionResult\x12\x12\n\nstep_order\x18\x01 \x01(\x05\x12\x16\n\x0e\x61lgorithm_code\x18\x02 \x01(\t\x12\x0e\n\x06status\x18\x03 \x01(\t\x12\x13\n\x0b\x64uration_ms\x18\x04 \x01(\x01\x12\x14\n\x0cmetrics_json\x18\x05 \x01(\t\"\xb4\x01\n\x17\x45xecutePipelineResponse\x12\x0e\n\x06job_id\x18\x01 \x01(\x05\x12\x0e\n\x06status\x18\x02 \x01(\t\x12\x17\n\x0f\x63ompleted_steps\x18\x03 \x01(\x05\x12\x13\n\x0bresult_json\x18\x04 \x01(\t\x12\x15\n\rerror_message\x18\x05 \x01(\t\x12\x34\n\x0cstep_results\x18\x06 \x03(\x0b\x32\x1e.analytics.StepExecutionResult\"X\n\x18ValidatePipelineResponse\x12\x10\n\x08is_valid\x18\x01 \x01(\x08\x12\x0e\n\x06\x65rrors\x18\x02 \x03(\t\x12\x1a\n\x12supported_handlers\x18\x03 \x03(\t2\xc5\x01\n\x10\x41nalyticsService\x12X\n\x0f\x45xecutePipeline\x12!.analytics.ExecutePipelineRequest\x1a\".analytics.ExecutePipelineResponse\x12W\n\x10ValidatePipeline\x12\x1c.analytics.PipelineStepInput\x1a#.analytics.ValidatePipelineResponse(\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -39,10 +39,8 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_STEPEXECUTIONRESULT']._serialized_end=430
   _globals['_EXECUTEPIPELINERESPONSE']._serialized_start=433
   _globals['_EXECUTEPIPELINERESPONSE']._serialized_end=613
-  _globals['_VALIDATEPIPELINEREQUEST']._serialized_start=615
-  _globals['_VALIDATEPIPELINEREQUEST']._serialized_end=685
-  _globals['_VALIDATEPIPELINERESPONSE']._serialized_start=687
-  _globals['_VALIDATEPIPELINERESPONSE']._serialized_end=775
-  _globals['_ANALYTICSSERVICE']._serialized_start=778
-  _globals['_ANALYTICSSERVICE']._serialized_end=979
+  _globals['_VALIDATEPIPELINERESPONSE']._serialized_start=615
+  _globals['_VALIDATEPIPELINERESPONSE']._serialized_end=703
+  _globals['_ANALYTICSSERVICE']._serialized_start=706
+  _globals['_ANALYTICSSERVICE']._serialized_end=903
 # @@protoc_insertion_point(module_scope)
