@@ -8,6 +8,7 @@ from src.api.crud_modules import dataset_crud, extra_a
 from src.api.dependencies import ClientUser, CurrentUser, DbSession
 from src.api.schemas.dataset import DatasetOut, DatasetUpdate
 from src.api.settings import ALLOWED_EXTENSIONS, MAX_UPLOAD_MB, ROLE_ADMIN, UPLOAD_DIR
+from src.events import EventType, publish_event
 from src.models.user import User
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
@@ -61,7 +62,16 @@ def upload_dataset(
 
         lines = newlines + (0 if last_byte == b"\n" else 1)
         row_count = max(lines - 1, 0)
-        return dataset_crud.create_dataset(db, user.id, name, str(stored_path), row_count, size)
+        dataset = dataset_crud.create_dataset(db, user.id, name, str(stored_path), row_count, size)
+        publish_event(
+            EventType.DATASET_UPLOADED,
+            user.id,
+            dataset_id=dataset.id,
+            dataset_name=dataset.name,
+            row_count=dataset.row_count,
+            file_size_bytes=dataset.file_size_bytes,
+        )
+        return dataset
     except BaseException:
         stored_path.unlink(missing_ok=True)
         raise

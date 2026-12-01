@@ -12,4 +12,10 @@ DB_NAME = os.getenv("DB_NAME", "pipeline_db")
 GRPC_HOST = os.getenv("GRPC_HOST", "localhost")
 GRPC_PORT = int(os.getenv("GRPC_PORT", "50051"))
 
+RABBITMQ_URL = os.getenv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/")
+RABBITMQ_EXCHANGE = os.getenv("RABBITMQ_EXCHANGE", "pipeline.events")
+NOTIFICATION_QUEUE = os.getenv("NOTIFICATION_QUEUE", "notifications")
+NOTIFICATION_HOST = os.getenv("NOTIFICATION_HOST", "0.0.0.0")
+NOTIFICATION_PORT = int(os.getenv("NOTIFICATION_PORT", "8001"))
+
 DATABASE_URL = f"postgresql+psycopg2://{DB_USER}:{DB_PASS}@{DB_HOST}:{DB_PORT}/{DB_NAME}"

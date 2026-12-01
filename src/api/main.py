@@ -19,8 +19,8 @@ logger = logging.getLogger("api.main")
 
 app = FastAPI(
     title="Cloud Data Pipeline & Analytics Platform",
-    version="0.3.0",
-    description="REST API + gRPC-клиент (лабораторная работа №3)",
+    version="0.4.0",
+    description="REST API + gRPC + публикация событий в RabbitMQ (лабораторная работа №4, часть A)",
 )
 
 app.include_router(auth.router)

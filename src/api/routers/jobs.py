@@ -8,6 +8,7 @@ from src.api.dependencies import ClientUser, CurrentUser, DbSession, GrpcClient
 from src.api.grpc_client import rpc_code, rpc_details
 from src.api.schemas.job import JobCreate, JobOut, JobResultOut, JobStatus
 from src.api.settings import ROLE_ADMIN
+from src.events import EventType, publish_job_event
 from src.models.user import User
 
 logger = logging.getLogger("api.jobs")
@@ -37,7 +38,14 @@ def create_job(data: JobCreate, user: ClientUser, db: DbSession):
     if any(not step.algorithm.is_active for step in pipeline.steps):
         raise HTTPException(status.HTTP_409_CONFLICT, "Pipeline uses a deactivated algorithm")
 
-    return job_crud.create_job(db, user.id, dataset.id, pipeline.id)
+    job = job_crud.create_job(db, user.id, dataset.id, pipeline.id)
+    publish_job_event(
+        EventType.JOB_CREATED,
+        job,
+        dataset_name=dataset.name,
+        pipeline_title=pipeline.title,
+    )
+    return job
 
 
 @router.get("", response_model=list[JobOut])
@@ -69,37 +77,66 @@ def run_job(job_id: int, user: CurrentUser, db: DbSession, grpc_client: GrpcClie
     if pipeline is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Pipeline not found")
 
-    job_crud.update_job_status(db, job.id, "RUNNING", current_step=0)
+    running_job = job_crud.update_job_status(db, job.id, "RUNNING", current_step=0)
     logger.info("Job #%s: PENDING -> RUNNING", job.id)
+    publish_job_event(EventType.JOB_RUNNING, running_job)
 
     try:
         response = grpc_client.execute_pipeline(job, dataset, pipeline)
     except grpc.RpcError as exc:
         if rpc_code(exc) == grpc.StatusCode.UNAVAILABLE:
-            job_crud.update_job_status(db, job.id, "PENDING")
+            updated = job_crud.update_job_status(db, job.id, "PENDING")
             logger.warning("Job #%s: gRPC unavailable, back to PENDING", job.id)
+            publish_job_event(
+                EventType.JOB_PENDING,
+                updated,
+                reason="gRPC service is unavailable",
+            )
         else:
-            job_crud.update_job_status(
-                db, job.id, "FAILED", result_data={"error_message": rpc_details(exc) or str(rpc_code(exc))}
+            error_message = rpc_details(exc) or str(rpc_code(exc))
+            updated = job_crud.update_job_status(
+                db, job.id, "FAILED", result_data={"error_message": error_message}
             )
             logger.error("Job #%s: gRPC error %s, marked FAILED", job.id, rpc_code(exc))
+            publish_job_event(
+                EventType.JOB_FAILED,
+                updated,
+                error_message=error_message,
+            )
         raise
     except Exception as exc:
-        job_crud.update_job_status(db, job.id, "FAILED", result_data={"error_message": str(exc)})
+        updated = job_crud.update_job_status(
+            db, job.id, "FAILED", result_data={"error_message": str(exc)}
+        )
         logger.exception("Job #%s: unexpected error, marked FAILED", job.id)
+        publish_job_event(EventType.JOB_FAILED, updated, error_message=str(exc))
         raise
 
     if response["status"] == "COMPLETED":
+        result = response["result"] if isinstance(response["result"], dict) else {}
         updated = job_crud.update_job_status(
             db, job.id, "COMPLETED",
             current_step=response["completed_steps"],
-            result_data=response["result"] or {},
+            result_data=result,
+        )
+        publish_job_event(
+            EventType.JOB_COMPLETED,
+            updated,
+            completed_steps=response["completed_steps"],
+            final_rows=result.get("final_rows"),
         )
     else:
+        error_message = response["error_message"] or "Pipeline execution failed"
         updated = job_crud.update_job_status(
             db, job.id, "FAILED",
             current_step=response["completed_steps"],
-            result_data={"error_message": response["error_message"] or "Pipeline execution failed"},
+            result_data={"error_message": error_message},
+        )
+        publish_job_event(
+            EventType.JOB_FAILED,
+            updated,
+            completed_steps=response["completed_steps"],
+            error_message=error_message,
         )
     logger.info("Job #%s: RUNNING -> %s", job.id, updated.status)
     return updated

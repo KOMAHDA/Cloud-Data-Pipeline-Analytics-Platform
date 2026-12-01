@@ -5,8 +5,16 @@ from fastapi import APIRouter, HTTPException, Query, status
 from src.api.crud_modules import extra_a, job_crud
 from src.api.dependencies import AdminUser, DbSession
 from src.api.schemas.job import JobOut, JobStatus, JobStatusUpdate
+from src.events import EventType, publish_job_event
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+_STATUS_EVENTS = {
+    "PENDING": EventType.JOB_PENDING,
+    "RUNNING": EventType.JOB_RUNNING,
+    "COMPLETED": EventType.JOB_COMPLETED,
+    "FAILED": EventType.JOB_FAILED,
+}
 
 
 @router.get("/jobs", response_model=List[JobOut])
@@ -50,4 +58,9 @@ def update_job_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Job not found",
         )
+    publish_job_event(
+        _STATUS_EVENTS[job.status],
+        job,
+        by_admin=True,
+    )
     return job
