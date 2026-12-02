@@ -5,24 +5,23 @@ from typing import Any
 
 import pika
 
-from src.config import RABBITMQ_EXCHANGE, RABBITMQ_URL
+from src.config import EVENT_SERIALIZER, RABBITMQ_EXCHANGE, RABBITMQ_URL
 from src.events.models import EventType, NotificationEvent
+from src.events.serialization import normalize_format, serialize_event
 
 logger = logging.getLogger("events.publisher")
 
 
 class EventPublisher:
-    """Публикатор событий в RabbitMQ.
-
-    API Service работает на синхронных обработчиках FastAPI, поэтому здесь
-    используется синхронный pika. Соединение переиспользуется, доступ к нему
-    защищён блокировкой. Любая ошибка брокера логируется и не прерывает
-    выполнение HTTP-запроса.
-    """
-
-    def __init__(self, url: str = RABBITMQ_URL, exchange: str = RABBITMQ_EXCHANGE) -> None:
+    def __init__(
+        self,
+        url: str = RABBITMQ_URL,
+        exchange: str = RABBITMQ_EXCHANGE,
+        serializer: str = EVENT_SERIALIZER,
+    ) -> None:
         self._url = url
         self._exchange = exchange
+        self._serializer = normalize_format(serializer)
         self._lock = threading.Lock()
         self._connection: Any = None
         self._channel: Any = None
@@ -52,7 +51,16 @@ class EventPublisher:
             self._channel = None
 
     def publish(self, event: NotificationEvent) -> bool:
-        body = event.model_dump_json().encode("utf-8")
+        try:
+            body, content_type = serialize_event(event, self._serializer)
+        except Exception as exc:
+            logger.warning(
+                "[RabbitMQ] serialization failed event=%s: %r",
+                event.type.value,
+                exc,
+            )
+            return False
+
         with self._lock:
             if time.monotonic() < self._retry_after:
                 logger.debug(
@@ -75,20 +83,20 @@ class EventPublisher:
                     routing_key=event.type.value,
                     body=body,
                     properties=pika.BasicProperties(
-                        content_type="application/json",
+                        content_type=content_type,
                         delivery_mode=2,
                     ),
                 )
                 self._retry_after = 0.0
                 logger.info(
-                    "[RabbitMQ] published event=%s event_id=%s user_id=%s",
+                    "[RabbitMQ] published event=%s event_id=%s user_id=%s serializer=%s",
                     event.type.value,
                     event.event_id,
                     event.user_id,
+                    self._serializer,
                 )
                 return True
             except Exception as exc:
-                # Если брокер недоступен, не тормозим каждый следующий запрос.
                 self._retry_after = time.monotonic() + 5.0
                 logger.warning(
                     "[RabbitMQ] publish failed event=%s: %r",
@@ -103,14 +111,12 @@ event_publisher = EventPublisher()
 
 
 def publish_event(event_type: EventType, user_id: int, **data: Any) -> bool:
-    """Опубликовать произвольное событие для пользователя."""
     return event_publisher.publish(
         NotificationEvent(type=event_type, user_id=user_id, data=data)
     )
 
 
 def publish_job_event(event_type: EventType, job: Any, **extra: Any) -> bool:
-    """Опубликовать событие жизненного цикла задачи обработки."""
     if job is None:
         logger.warning("[RabbitMQ] job event=%s skipped: job is None", event_type.value)
         return False

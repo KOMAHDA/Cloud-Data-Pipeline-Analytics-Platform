@@ -22,9 +22,11 @@ RABBITMQ_EXCHANGE=pipeline.events
 NOTIFICATION_QUEUE=notifications
 NOTIFICATION_HOST=0.0.0.0
 NOTIFICATION_PORT=8001
+EVENT_SERIALIZER=json
 ```
 
 `JWT_SECRET_KEY` должен быть одинаковым у API Service и Notification Service.
+`EVENT_SERIALIZER` принимает `json` или `pickle`; по умолчанию `json`.
 
 ## 3. Формат события
 
@@ -56,6 +58,28 @@ NOTIFICATION_PORT=8001
 - `user_id` — получатель уведомления;
 - `data` — полезная нагрузка, зависит от типа события.
 
+### Сериализация
+
+Поддерживаются два формата:
+
+| Формат | `content_type` | Где используется |
+|---|---|---|
+| JSON | `application/json` | по умолчанию, удобно смотреть в RabbitMQ UI |
+| pickle | `application/python-pickle` | демонстрация бинарной сериализации |
+
+Переключение для RabbitMQ:
+
+```env
+EVENT_SERIALIZER=pickle
+```
+
+Consumer определяет формат по `content_type` сообщения и при отсутствии
+заголовка использует `EVENT_SERIALIZER`.
+
+Важно: `pickle.loads` нельзя применять к данным из недоверенного источника.
+В учебном проекте брокер считается доверенным внутренним компонентом.
+Для внешних сообщений используйте JSON.
+
 ## 4. Типы событий
 
 | Тип | Когда публикуется | Поля `data` |
@@ -70,7 +94,9 @@ NOTIFICATION_PORT=8001
 
 ## 5. WebSocket-контракт
 
-- URL: `ws://localhost:8001/ws?token=<JWT>`
+- URL: `ws://localhost:8001/ws?token=<JWT>&format=json`
+- `format` принимает `json` (по умолчанию) или `pickle`.
+- В режиме `pickle` сервер отправляет бинарные кадры с `pickle`-сериализованным словарём.
 - Невалидный или отсутствующий токен: сервер принимает соединение и закрывает его с кодом `1008`.
 - При успешном подключении сервер отправляет:
 
@@ -126,3 +152,78 @@ NOTIFICATION_PORT=8001
 
 Проверить, что при остановленном RabbitMQ API продолжает обрабатывать запросы,
 а в логах появляется предупреждение о неудачной публикации.
+
+### WebSocket в режиме pickle
+
+```text
+ws://localhost:8001/ws?token=<JWT>&format=pickle
+```
+
+Формат сообщений тот же, что и в JSON-режиме, но кадр бинарный и содержит
+результат `pickle.dumps(dict)`. Для демонстрации есть консольный клиент:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.notification.pickle_client <JWT>
+```
+
+## 8. Запуск
+
+API Service запускается через uvicorn, как в ЛР1–3. Notification Service —
+отдельный WebSocket-сервер на библиотеке `websockets`, без uvicorn и без
+ASGI-фреймворка.
+
+```powershell
+# API Service
+.\.venv\Scripts\uvicorn.exe src.api.main:app --port 8000
+
+# Notification Service — чистые WebSocket-методы
+.\.venv\Scripts\python.exe -m src.notification.main
+
+# gRPC Service
+.\.venv\Scripts\python.exe -m src.grpc_service.server
+```
+
+Для Notification Service используется один процесс: WebSocket-подключения
+хранятся в памяти процесса. Клиентская страница и health-проверка отдаются
+тем же WebSocket-сервером через `process_request`:
+
+- `http://localhost:8001/` — клиентская страница;
+- `http://localhost:8001/health` — состояние сервиса и брокера;
+- `ws://localhost:8001/ws?token=<JWT>` — WebSocket.
+
+## 9. Соответствие требованиям ЛР4
+
+| Требование | Реализация | Статус |
+|---|---|---|
+| API публикует события при значимых действиях | `src/events/publisher.py`, роутеры задач/датасетов/пайплайнов | выполнено |
+| Notification Service подписан на очередь | `src/notification/consumer.py` | выполнено |
+| Notification Service формирует уведомления | `src/notification/formatter.py` | выполнено |
+| WebSocket-интерфейс | `src/notification/main.py`, `/ws` | выполнено |
+| Клиент получает уведомления | `src/notification/static/index.html` | выполнено |
+| Отдельные процессы API, Notification Service, клиент | три процесса + браузер | выполнено |
+| JSON-сериализация | `EVENT_SERIALIZER=json` | выполнено |
+| pickle-сериализация | `EVENT_SERIALIZER=pickle` и `format=pickle` | выполнено |
+| WebSocket через методы библиотеки `websockets` | `serve`, `async for`, `send`, `close` в `src/notification/main.py` | выполнено |
+| API Service через uvicorn | `uvicorn src.api.main:app` | выполнено |
+
+## 10. Соответствие технологиям курса
+
+| Технология | Где используется | Статус |
+|---|---|---|
+| SQLAlchemy | модели и CRUD | выполнено |
+| Pydantic | REST-схемы и модель события | выполнено |
+| FastAPI | API Service | выполнено |
+| gRPC | вычислительный сервис | выполнено |
+| RabbitMQ | события API → Notification Service | выполнено |
+| WebSocket | доставка уведомлений клиенту | выполнено |
+| JWT | REST и WebSocket-аутентификация | выполнено |
+| JSON | события и браузерный WebSocket | выполнено |
+| pickle | альтернативная сериализация RabbitMQ/WebSocket | выполнено |
+| Protocol Buffers | контракт gRPC | выполнено |
+| Docker | RabbitMQ в контейнере; полная система — ЛР5 | частично |
+| Uvicorn | API Service и другие лабораторные | выполнено |
+| websockets | Notification Service | выполнено |
+
+Notification Service намеренно не использует uvicorn: сервер WebSocket
+реализован напрямую через методы библиотеки `websockets` (`serve`,
+`async for`, `send`, `close`).

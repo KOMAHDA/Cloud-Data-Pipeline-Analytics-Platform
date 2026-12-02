@@ -7,8 +7,6 @@ from pydantic import BaseModel, Field
 
 
 class EventType(str, Enum):
-    """Типы значимых событий предметной области."""
-
     JOB_CREATED = "job.created"
     JOB_RUNNING = "job.running"
     JOB_COMPLETED = "job.completed"
@@ -19,8 +17,6 @@ class EventType(str, Enum):
 
 
 class NotificationEvent(BaseModel):
-    """Единый конверт события для RabbitMQ."""
-
     event_id: str = Field(default_factory=lambda: uuid4().hex)
     version: int = 1
     type: EventType

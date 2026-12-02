@@ -80,22 +80,25 @@
 
   function wsUrl(token) {
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    return proto + "://" + location.host + "/ws?token=" + encodeURIComponent(token);
+    const host = location.hostname || "localhost";
+    return proto + "://" + host + ":8001/ws?token=" + encodeURIComponent(token);
   }
 
   function addNotification(msg) {
+    const n = msg.notification;
+    if (!n) return;
     empty.hidden = true;
     const li = document.createElement("li");
     const time = document.createElement("time");
-    const d = new Date(msg.time);
+    const d = new Date(n.created_at);
     time.textContent = isNaN(d) ? new Date().toLocaleTimeString("ru-RU")
                                 : d.toLocaleTimeString("ru-RU");
     const type = document.createElement("span");
     type.className = "type";
-    type.textContent = msg.type;
+    type.textContent = n.event_type + (n.job_id != null ? " · job #" + n.job_id : "");
     const text = document.createElement("span");
     text.className = "text";
-    text.textContent = msg.text;
+    text.textContent = n.message;
     li.append(time, type, text);   // textContent — без XSS
     feed.prepend(li);
   }
@@ -111,7 +114,14 @@
     const sock = ws = new WebSocket(wsUrl(token));
     sock.onopen = () => { attempt = 0; setState("connected", "Подключено"); };
     sock.onmessage = (e) => {
-      try { addNotification(JSON.parse(e.data)); } catch (_) { /* игнорируем мусор */ }
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.type === "connected") {
+          setState("connected", "Подключено: пользователь #" + msg.user_id);
+          return;
+        }
+        if (msg.type === "notification") addNotification(msg);
+      } catch (_) { /* игнорируем мусор */ }
     };
     sock.onclose = (e) => {
       if (sock !== ws) return;          // закрылся устаревший сокет

@@ -17,5 +17,8 @@ RABBITMQ_EXCHANGE = os.getenv("RABBITMQ_EXCHANGE", "pipeline.events")
 NOTIFICATION_QUEUE = os.getenv("NOTIFICATION_QUEUE", "notifications")
 NOTIFICATION_HOST = os.getenv("NOTIFICATION_HOST", "0.0.0.0")
 NOTIFICATION_PORT = int(os.getenv("NOTIFICATION_PORT", "8001"))
+EVENT_SERIALIZER = os.getenv("EVENT_SERIALIZER", "json").strip().lower()
+if EVENT_SERIALIZER not in ("json", "pickle"):
+    EVENT_SERIALIZER = "json"
 
 DATABASE_URL = f"postgresql+psycopg2://{DB_USER}:{DB_PASS}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
