@@ -1,0 +1,6 @@
+aio-pika>=9.4.0
+websockets>=15.0
+python-dotenv>=1.0
+pydantic>=2.7
+PyJWT>=2.8
+bcrypt>=4.1
