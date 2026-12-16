@@ -94,10 +94,18 @@ Consumer определяет формат по `content_type` сообщени�
 
 ## 5. WebSocket-контракт
 
-- URL: `ws://localhost:8001/ws?token=<JWT>&format=json`
+- URL: `ws://localhost:8001/ws`
+- После установки соединения клиент первым сообщением отправляет авторизацию:
+
+```json
+{"type": "auth", "token": "<JWT>", "format": "json"}
+```
+
 - `format` принимает `json` (по умолчанию) или `pickle`.
 - В режиме `pickle` сервер отправляет бинарные кадры с `pickle`-сериализованным словарём.
-- Невалидный или отсутствующий токен: сервер принимает соединение и закрывает его с кодом `1008`.
+- На первое auth-сообщение даётся 10 секунд; иначе сервер закрывает соединение с кодом `1008`.
+- Невалидный или отсутствующий токен: сервер закрывает соединение с кодом `1008`.
+- Сервер не регистрирует соединение до успешной проверки JWT.
 - При успешном подключении сервер отправляет:
 
 ```json
@@ -155,8 +163,11 @@ Consumer определяет формат по `content_type` сообщени�
 
 ### WebSocket в режиме pickle
 
-```text
-ws://localhost:8001/ws?token=<JWT>&format=pickle
+Подключение идёт на тот же URL `ws://localhost:8001/ws`, но первым
+auth-сообщением передаётся `format: "pickle"`:
+
+```json
+{"type": "auth", "token": "<JWT>", "format": "pickle"}
 ```
 
 Формат сообщений тот же, что и в JSON-режиме, но кадр бинарный и содержит
@@ -189,7 +200,7 @@ ASGI-фреймворка.
 
 - `http://localhost:8001/` — клиентская страница;
 - `http://localhost:8001/health` — состояние сервиса и брокера;
-- `ws://localhost:8001/ws?token=<JWT>` — WebSocket.
+- `ws://localhost:8001/ws` — WebSocket; JWT передаётся первым auth-сообщением.
 
 ## 9. Соответствие требованиям ЛР4
 
@@ -227,3 +238,66 @@ ASGI-фреймворка.
 Notification Service намеренно не использует uvicorn: сервер WebSocket
 реализован напрямую через методы библиотеки `websockets` (`serve`,
 `async for`, `send`, `close`).
+
+## 11. Демонстрация ack и возврата сообщения в очередь
+
+Для разделения графиков `Deliver (manual ack)` и `Consumer ack` добавлена
+задержка перед подтверждением сообщения.
+
+### Переменные окружения
+
+```env
+NOTIFICATION_PROCESS_DELAY=3
+NOTIFICATION_PREFETCH=1
+NOTIFICATION_REQUEUE_DEMO=1
+NOTIFICATION_REQUEUE_EVENT=job.created
+```
+
+- `NOTIFICATION_PROCESS_DELAY` — сколько секунд ждать перед `ack`;
+- `NOTIFICATION_PREFETCH` — сколько сообщений consumer берёт одновременно;
+- `NOTIFICATION_REQUEUE_DEMO` — включить демонстрацию `nack(requeue=True)`;
+- `NOTIFICATION_REQUEUE_EVENT` — событие, которое возвращается в очередь
+  при первой доставке.
+
+### Запуск демонстрации
+
+```powershell
+$env:NOTIFICATION_PROCESS_DELAY="3"
+$env:NOTIFICATION_PREFETCH="1"
+$env:NOTIFICATION_REQUEUE_DEMO="1"
+$env:NOTIFICATION_REQUEUE_EVENT="job.created"
+
+.\.venv\Scripts\python.exe -m src.notification.main
+```
+
+В логах будет видно:
+
+```text
+REQUEUE demo: event=job.created delivery_tag=... redelivered=False
+event=job.created user=15 delivered=1 redelivered=True
+ACK delay 3.00s: event=job.created delivery_tag=...
+```
+
+### Что смотреть в RabbitMQ UI
+
+Очередь `notifications` → **Message rates**:
+
+- `Deliver (manual ack)` — момент выдачи сообщения consumer'у;
+- `Consumer ack` — момент подтверждения.
+
+Из-за задержки `Consumer ack` появляется позже `Deliver`, а не накладывается
+на него.
+
+Для возврата сообщения:
+
+- `Unacked` на короткое время увеличивается;
+- после `nack(requeue=True)` сообщение возвращается в `Ready`;
+- при повторной доставке у сообщения `redelivered=True`;
+- после успешной обработки появляется `Consumer ack`.
+
+Чтобы сбросить демонстрационный режим, убери переменные или задай:
+
+```powershell
+$env:NOTIFICATION_PROCESS_DELAY="0"
+$env:NOTIFICATION_REQUEUE_DEMO="0"
+```

@@ -78,10 +78,10 @@
     $("state").textContent = text;
   }
 
-  function wsUrl(token) {
+  function wsUrl() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const host = location.hostname || "localhost";
-    return proto + "://" + host + ":8001/ws?token=" + encodeURIComponent(token);
+    return proto + "://" + host + ":8001/ws";
   }
 
   function addNotification(msg) {
@@ -111,8 +111,15 @@
     btnDisconnect.disabled = false;
     setState("connecting", attempt ? "Переподключение…" : "Подключение…");
 
-    const sock = ws = new WebSocket(wsUrl(token));
-    sock.onopen = () => { attempt = 0; setState("connected", "Подключено"); };
+    const sock = ws = new WebSocket(wsUrl());
+    sock.onopen = () => {
+      setState("connecting", "Авторизация…");
+      sock.send(JSON.stringify({
+        type: "auth",
+        token: token,
+        format: "json"
+      }));
+    };
     sock.onmessage = (e) => {
       try {
         const msg = JSON.parse(e.data);

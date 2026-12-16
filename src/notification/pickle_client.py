@@ -1,20 +1,37 @@
+"""Консольный WebSocket-клиент с pickle-сериализацией.
+
+Пример:
+    python -m src.notification.pickle_client <JWT>
+    python -m src.notification.pickle_client <JWT> --url ws://127.0.0.1:8001/ws
+"""
 import argparse
 import asyncio
 import json
-from urllib.parse import quote
 
 from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed
 
 from src.events.serialization import deserialize_ws_message
 
 
 async def run(token: str, base_url: str) -> None:
-    url = f"{base_url}?token={quote(token)}&format=pickle"
-    async with connect(url) as ws:
-        print(f"connected: {url.split('?')[0]}")
-        async for raw in ws:
-            message = deserialize_ws_message(raw, "pickle")
-            print(json.dumps(message, ensure_ascii=False, indent=2))
+    async with connect(base_url) as ws:
+        await ws.send(
+            json.dumps(
+                {
+                    "type": "auth",
+                    "token": token,
+                    "format": "pickle",
+                }
+            )
+        )
+        print(f"connected: {base_url}")
+        try:
+            async for raw in ws:
+                message = deserialize_ws_message(raw, "pickle")
+                print(json.dumps(message, ensure_ascii=False, indent=2))
+        except ConnectionClosed as exc:
+            print(f"closed: code={exc.code}, reason={exc.reason}")
 
 
 def main() -> None:

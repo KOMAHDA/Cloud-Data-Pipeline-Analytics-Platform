@@ -21,4 +21,17 @@ EVENT_SERIALIZER = os.getenv("EVENT_SERIALIZER", "json").strip().lower()
 if EVENT_SERIALIZER not in ("json", "pickle"):
     EVENT_SERIALIZER = "json"
 
+NOTIFICATION_PROCESS_DELAY = float(os.getenv("NOTIFICATION_PROCESS_DELAY", "0"))
+if NOTIFICATION_PROCESS_DELAY < 0:
+    NOTIFICATION_PROCESS_DELAY = 0.0
+NOTIFICATION_PREFETCH = int(os.getenv("NOTIFICATION_PREFETCH", "10"))
+if NOTIFICATION_PREFETCH < 1:
+    NOTIFICATION_PREFETCH = 1
+NOTIFICATION_REQUEUE_DEMO = os.getenv(
+    "NOTIFICATION_REQUEUE_DEMO", "0"
+).strip().lower() in {"1", "true", "yes", "on"}
+NOTIFICATION_REQUEUE_EVENT = os.getenv(
+    "NOTIFICATION_REQUEUE_EVENT", "job.created"
+).strip()
+
 DATABASE_URL = f"postgresql+psycopg2://{DB_USER}:{DB_PASS}@{DB_HOST}:{DB_PORT}/{DB_NAME}"

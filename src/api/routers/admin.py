@@ -28,7 +28,6 @@ def list_all_jobs(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
 ):
-    """История задач всех пользователей. Только ADMIN."""
     return extra_a.list_jobs(
         db,
         user_id=user_id,
@@ -47,7 +46,6 @@ def update_job_status(
     _: AdminUser,
     db: DbSession,
 ):
-    """Ручная смена статуса задачи. Временно, пока нет воркера."""
     job = job_crud.update_job_status(
         db, job_id, data.status,
         current_step=data.current_step,

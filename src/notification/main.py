@@ -1,17 +1,9 @@
-"""Notification Service на чистых WebSocket-методах библиотеки websockets.
-
-Запуск:
-    python -m src.notification.main
-
-HTTP-сервер и ASGI-сервер здесь не используются: Notification Service —
-отдельный WebSocket-сервер. API Service по-прежнему запускается через uvicorn.
-"""
 import asyncio
 import contextlib
 import json
 import logging
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.datastructures import Headers
@@ -45,10 +37,6 @@ def _identity_from_token(token: str | None) -> tuple[str, str] | None:
     return str(uid), str(claims.get("role", ""))
 
 
-def _query_from_path(path: str) -> dict[str, list[str]]:
-    return parse_qs(urlparse(path).query)
-
-
 def _http_response(status: int, reason: str, content_type: str, body: bytes) -> Response:
     return Response(
         status,
@@ -63,7 +51,7 @@ def _http_response(status: int, reason: str, content_type: str, body: bytes) -> 
     )
 
 
-async def _process_request(connection: ServerConnection, request) -> Response | None:
+async def _process_request(_connection: ServerConnection, request) -> Response | None:
     path = urlparse(request.path).path
 
     if path == "/health":
@@ -79,17 +67,28 @@ async def _process_request(connection: ServerConnection, request) -> Response | 
     if path != "/ws":
         return _http_response(404, "Not Found", "text/plain", b"Not Found")
 
-    # В websockets 15+ путь запроса не хранится в ServerConnection,
-    # поэтому сохраняем его для handler'а.
-    connection.request_path = request.path
     return None
 
 
 async def _handler(websocket: ServerConnection) -> None:
-    path = getattr(websocket, "request_path", "")
-    query = _query_from_path(path)
-    token = query.get("token", [None])[0]
-    message_format = (query.get("format", ["json"])[0] or "json").strip().lower()
+    try:
+        raw = await asyncio.wait_for(websocket.recv(), timeout=10)
+    except (asyncio.TimeoutError, ConnectionClosed):
+        await websocket.close(code=1008, reason="auth timeout")
+        return
+
+    try:
+        auth = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        await websocket.close(code=1008, reason="auth required")
+        return
+
+    if not isinstance(auth, dict) or auth.get("type") != "auth":
+        await websocket.close(code=1008, reason="auth required")
+        return
+
+    token = auth.get("token")
+    message_format = str(auth.get("format", "json")).strip().lower()
 
     identity = _identity_from_token(token)
     if identity is None or message_format not in ALLOWED_FORMATS:
@@ -131,7 +130,7 @@ async def main() -> None:
     log.info(
         "WebSocket server started on ws://%s:%s/ws",
         NOTIFICATION_HOST,
-        NOTIFICATION_PORT,
+            NOTIFICATION_PORT,
     )
     try:
         await asyncio.Future()
