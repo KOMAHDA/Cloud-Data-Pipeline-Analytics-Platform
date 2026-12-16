@@ -1,4 +1,5 @@
 import logging
+import os
 
 import grpc
 from fastapi import FastAPI, Request, status
@@ -16,6 +17,7 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
 )
 logger = logging.getLogger("api.main")
+INSTANCE_ID = os.getenv("INSTANCE_ID", "api")
 
 app = FastAPI(
     title="Cloud Data Pipeline & Analytics Platform",
@@ -50,4 +52,4 @@ async def grpc_error_handler(request: Request, exc: grpc.RpcError):
 
 @app.get("/health", tags=["service"])
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "instance": INSTANCE_ID}
