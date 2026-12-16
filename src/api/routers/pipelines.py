@@ -11,6 +11,7 @@ from src.api.schemas.pipeline import (
     PipelineUpdate,
 )
 from src.api.schemas.pipeline_validation import PipelineValidationOut
+from src.events import EventType, publish_event
 from src.models.pipeline import Pipeline
 
 router = APIRouter(prefix="/pipelines", tags=["pipelines"])
@@ -177,6 +178,12 @@ def publish_pipeline(pipeline_id: int, _: AdminUser, db: DbSession):
     pipeline.is_published = True
     db.commit()
     db.refresh(pipeline)
+    publish_event(
+        EventType.PIPELINE_PUBLISHED,
+        pipeline.created_by or _.id,
+        pipeline_id=pipeline.id,
+        pipeline_title=pipeline.title,
+    )
     return pipeline
 
 
